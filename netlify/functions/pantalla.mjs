@@ -10,6 +10,13 @@
 //   compositor (y año)
 //   hermandad o banda
 //   origen (catálogo / AudD)
+//   tipo de formación
+//   todas las hermandades (separadas por " · ")
+//   nota de la ficha
+//   banda de la grabación reconocida
+//   minuto de la marcha que sonaba (m:ss, solo con huella acústica)
+//   confianza (0-100)
+//   disco (AudD)
 import Huellas from "../../huellas.js";
 import { getStore } from "@netlify/blobs";
 
@@ -93,7 +100,10 @@ function responder(formato, obj, status = 200) {
   if (formato === "lineas") {
     const lineas = obj.ok === false ? ["ERROR", obj.error || "Error"] :
       !obj.encontrada ? ["NADA"] :
-      ["OK", obj.titulo || "", obj.autor || "", obj.hermandad || "", obj.origen || ""];
+      ["OK", obj.titulo || "", obj.autor || "", obj.hermandad || "", obj.origen || "",
+       obj.tipo || "", (obj.hermandades || []).join(" · "), obj.nota || "", obj.banda || "",
+       obj.minuto || "", obj.confianza != null ? String(Math.round(obj.confianza * 100)) : "", obj.disco || ""]
+        .map((l) => String(l).replace(/[\r\n]+/g, " "));
     return new Response(lineas.join("\n") + "\n", { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   }
   return new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -120,11 +130,15 @@ export default async (req) => {
   console.log("pantalla", JSON.stringify({ bytes: buf.byteLength, segundos: (pcm.length / 16000).toFixed(1), local: local?.titulo || null, metodo: local?.metodo || null }));
   if (local) {
     const f = ficha(catalogo, local.titulo);
+    const seg = Math.round(local.segundo || 0);
     return responder(formato, {
       ok: true, encontrada: true, origen: "catálogo", metodo: local.metodo, confianza: local.confianza,
       titulo: f?.titulo || local.titulo,
       autor: f ? [f.compositor, f.anio].filter(Boolean).join(", ") : "",
       hermandad: f?.hermandades?.[0] || local.banda || "",
+      tipo: f?.tipo || "", hermandades: f?.hermandades || [], nota: f?.nota || "",
+      banda: local.banda || "",
+      minuto: local.metodo === "acustica" && seg > 0 ? `${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, "0")}` : "",
     });
   }
 
@@ -138,7 +152,9 @@ export default async (req) => {
     ok: true, encontrada: true, origen: "AudD",
     titulo: f?.titulo || r.title || "",
     autor: f ? [f.compositor, f.anio].filter(Boolean).join(", ") : r.artist || "",
-    hermandad: f?.hermandades?.[0] || (f ? "" : r.album || ""),
+    hermandad: f?.hermandades?.[0] || "",
+    tipo: f?.tipo || "", hermandades: f?.hermandades || [], nota: f?.nota || "",
+    banda: r.artist || "", disco: [r.album, (r.release_date || "").slice(0, 4)].filter(Boolean).join(", "),
   });
 };
 
